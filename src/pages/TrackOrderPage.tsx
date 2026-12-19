@@ -67,7 +67,7 @@ export const TrackOrderPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const search = async (orderPhone: string) => {
+  const search = async (orderPhone: string, silent = false) => {
     if (orderPhone.replace(/\D/g, '').length < 6) {
       setError(
         isAr
@@ -81,20 +81,24 @@ export const TrackOrderPage: React.FC = () => {
     } catch {
       // ignore
     }
-    setLoading(true);
-    setError('');
-    setOrder(null);
+    if (!silent) {
+      setLoading(true);
+      setError('');
+      setOrder(null);
+    }
     try {
       const res = await fetch(`/api/track?phone=${encodeURIComponent(orderPhone)}`);
       const data = (await res.json().catch(() => null)) as
         | { ok?: boolean; order?: TrackedOrder }
         | null;
       if (!res.ok || !data?.ok || !data.order) {
-        setError(
-          isAr
-            ? 'ما لقيناش طلب بهاد الرقم. تحقق من الهاتف.'
-            : 'Aucune commande trouvée avec ce numéro. Vérifiez le téléphone.'
-        );
+        if (!silent) {
+          setError(
+            isAr
+              ? 'ما لقيناش طلب بهاد الرقم. تحقق من الهاتف.'
+              : 'Aucune commande trouvée avec ce numéro. Vérifiez le téléphone.'
+          );
+        }
       } else {
         setOrder(data.order);
         try {
@@ -105,11 +109,13 @@ export const TrackOrderPage: React.FC = () => {
         }
       }
     } catch {
-      setError(
-        isAr ? 'مشكل في الاتصال. عاود المحاولة.' : 'Problème de connexion. Réessayez.'
-      );
+      if (!silent) {
+        setError(
+          isAr ? 'مشكل في الاتصال. عاود المحاولة.' : 'Problème de connexion. Réessayez.'
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -121,6 +127,16 @@ export const TrackOrderPage: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Mise à jour automatique du statut sans F5 (toutes les 10 s).
+  useEffect(() => {
+    if (!order || !phone || order.status === 'livree') return;
+    const id = window.setInterval(() => {
+      void search(phone, true);
+    }, 10000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.status, phone]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
