@@ -1,6 +1,7 @@
-// Serves the built Vite app (dist/), receives orders, and tracks them.
-// Orders are stored in D1 (env.DB) and emailed with RESEND_API_KEY.
+// Serves the built Vite app (dist/), receives orders, tracks them, and serves the blog.
+// Orders are stored in D1 (env.DB) and emailed with RESEND_API_KEY / BREVO / FormSubmit.
 // The admin page needs the secret ADMIN_PASSWORD.
+// Blog articles come from Contentful when CONTENTFUL_SPACE_ID and CONTENTFUL_ACCESS_TOKEN are set.
 
 import { PRODUCTS_META } from './products-meta.js';
 
@@ -344,6 +345,159 @@ const serveProductPage = async (request, env, url) => {
   });
 };
 
+// Blog : articles lus depuis Contentful (si CONTENTFUL_SPACE_ID et
+// CONTENTFUL_ACCESS_TOKEN sont définis dans les secrets).
+const CONTENTFUL_CDN = 'https://cdn.contentful.com';
+
+const contentfulConfig = (env) => {
+  const spaceId = clean(env.CONTENTFUL_SPACE_ID, 80);
+  const token = clean(env.CONTENTFUL_ACCESS_TOKEN, 400);
+  if (!spaceId || !token) return null;
+  return {
+    spaceId,
+    token,
+    environment: clean(env.CONTENTFUL_ENVIRONMENT, 40) || 'master',
+    contentType: clean(env.CONTENTFUL_CONTENT_TYPE, 60) || 'article',
+  };
+};
+
+const contentfulIncludes = (data) => {
+  const map = new Map();
+  for (const item of [...(data?.includes?.Entry || []), ...(data?.includes?.Asset || [])]) {
+    if (item?.sys?.id) map.set(item.sys.id, item);
+  }
+  return map;
+};
+
+const contentfulAssetUrl = (assetId, includes) => {
+  if (!assetId) return '';
+  const asset = includes.get(assetId);
+  const fileUrl = asset?.fields?.file?.url;
+  if (typeof fileUrl !== 'string' || !fileUrl) return '';
+  return fileUrl.startsWith('//') ? `https:${fileUrl}` : fileUrl;
+};
+
+const mapContentfulPost = (entry, includes, withBody) => {
+  const fields = entry?.fields || {};
+  const coverId = fields.cover && typeof fields.cover === 'object' ? fields.cover.sys?.id : null;
+  const post = {
+    slug: clean(fields.slug, 160) || entry?.sys?.id || '',
+    title: clean(fields.title, 200),
+    excerpt: clean(fields.excerpt, 400),
+    tag: clean(fields.tag, 80),
+    readTime: clean(fields.readTime, 40),
+    date: typeof fields.date === 'string' ? fields.date : entry?.sys?.createdAt || '',
+    cover: contentfulAssetUrl(coverId, includes),
+  };
+  if (withBody) post.body = fields.body || null;
+  return post;
+};
+
+const fetchContentful = async (env, params) => {
+  const config = contentfulConfig(env);
+  if (!config) return null;
+  const query = new URLSearchParams({
+    access_token: config.token,
+    content_type: config.contentType,
+    ...params,
+  });
+  const res = await fetch(
+    `${CONTENTFUL_CDN}/spaces/${config.spaceId}/environments/${config.environment}/entries?${query.toString()}`
+  );
+  if (!res.ok) throw new Error(`contentful-${res.status}`);
+  return res.json();
+};
+
+// Aperçu de partage propre à chaque article (/conseils/:slug).
+const serveArticlePage = async (request, env, url) => {
+  const slug = decodeURIComponent(url.pathname.slice('/conseils/'.length)).replace(/\/+$/, '');
+  if (!slug || slug.includes('/')) return env.ASSETS.fetch(request);
+
+  let post = null;
+  if (contentfulConfig(env)) {
+    try {
+      const data = await fetchContentful(env, { 'fields.slug': slug, limit: '1' });
+      const entry = Array.isArray(data.items) ? data.items[0] : null;
+      if (entry) post = mapContentfulPost(entry, contentfulIncludes(data), false);
+    } catch {
+      post = null;
+    }
+  }
+  if (!post || !post.title) return env.ASSETS.fetch(request);
+
+  const indexReq = new Request(new URL('/', url).toString(), request);
+  const assetRes = await env.ASSETS.fetch(indexReq);
+  if (!assetRes.ok) return assetRes;
+  let html = await assetRes.text();
+
+  const pageUrl = `${SITE_ORIGIN}/conseils/${encodeURIComponent(slug)}`;
+  const title = `${post.title} | ALFA MEK`;
+  const desc = post.excerpt || `${post.title} — Conseils sécurité incendie ALFA MEK.`;
+  const ogImage = post.cover
+    ? `${post.cover}${post.cover.includes('?') ? '&' : '?'}w=1200&h=630&fit=fill`
+    : `${SITE_ORIGIN}/og-image.png`;
+  const replaceMeta = (pattern, replacement) => {
+    html = html.replace(pattern, replacement);
+  };
+  replaceMeta(/<title>[\s\S]*?<\/title>/, `<title>${escHtml(title)}</title>`);
+  replaceMeta(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
+    `<meta name="description" content="${escHtml(desc)}" />`
+  );
+  replaceMeta(
+    /<link rel="canonical" href="[^"]*" \/>/,
+    `<link rel="canonical" href="${pageUrl}" />`
+  );
+  replaceMeta(
+    /<meta property="og:title" content="[^"]*" \/>/,
+    `<meta property="og:title" content="${escHtml(title)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:description" content="[^"]*" \/>/,
+    `<meta property="og:description" content="${escHtml(desc)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:url" content="[^"]*" \/>/,
+    `<meta property="og:url" content="${pageUrl}" />`
+  );
+  replaceMeta(
+    /<meta property="og:image" content="[^"]*" \/>/,
+    `<meta property="og:image" content="${escHtml(ogImage)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:image:alt" content="[^"]*" \/>/,
+    `<meta property="og:image:alt" content="${escHtml(`${post.title} — ALFA MEK`)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:image:width" content="[^"]*" \/>/,
+    `<meta property="og:image:width" content="1200" />`
+  );
+  replaceMeta(
+    /<meta property="og:image:height" content="[^"]*" \/>/,
+    `<meta property="og:image:height" content="630" />`
+  );
+  replaceMeta(
+    /<meta name="twitter:title" content="[^"]*" \/>/,
+    `<meta name="twitter:title" content="${escHtml(title)}" />`
+  );
+  replaceMeta(
+    /<meta name="twitter:description" content="[^"]*" \/>/,
+    `<meta name="twitter:description" content="${escHtml(desc)}" />`
+  );
+  replaceMeta(
+    /<meta name="twitter:image" content="[^"]*" \/>/,
+    `<meta name="twitter:image" content="${escHtml(ogImage)}" />`
+  );
+
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'public, max-age=300',
+    },
+  });
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -669,8 +823,41 @@ export default {
       return json({ ok: true, ref });
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/blog') {
+      if (!contentfulConfig(env)) {
+        return json({ ok: true, configured: false, posts: [] });
+      }
+      try {
+        const slug = clean(url.searchParams.get('slug'), 160);
+        if (slug) {
+          const data = await fetchContentful(env, { 'fields.slug': slug, limit: '1' });
+          const includes = contentfulIncludes(data);
+          const entry = Array.isArray(data.items) ? data.items[0] : null;
+          return json({
+            ok: true,
+            configured: true,
+            post: entry ? mapContentfulPost(entry, includes, true) : null,
+          });
+        }
+        const data = await fetchContentful(env, { order: '-fields.date', limit: '50' });
+        const includes = contentfulIncludes(data);
+        const items = Array.isArray(data.items) ? data.items : [];
+        return json({
+          ok: true,
+          configured: true,
+          posts: items.map((entry) => mapContentfulPost(entry, includes, false)),
+        });
+      } catch {
+        return json({ ok: false, configured: true, posts: [], post: null }, 502);
+      }
+    }
+
     if (request.method === 'GET' && url.pathname.startsWith('/produit/')) {
       return serveProductPage(request, env, url);
+    }
+
+    if (request.method === 'GET' && url.pathname.startsWith('/conseils/')) {
+      return serveArticlePage(request, env, url);
     }
 
     return env.ASSETS.fetch(request);

@@ -15,6 +15,7 @@ import { TrackOrderPage } from './pages/TrackOrderPage';
 import { AdminOrdersPage } from './pages/AdminOrdersPage';
 import { LoginPage } from './pages/LoginPage';
 import { AboutPage } from './pages/AboutPage';
+import { BlogPostPage } from './pages/BlogPostPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { CgvPage, LegalNoticePage, PrivacyPage } from './pages/LegalPages';
 import {
@@ -72,6 +73,7 @@ export function App() {
               <Route path="/certifications" element={<CertificationsPage />} />
               <Route path="/faq" element={<FaqPage />} />
               <Route path="/conseils" element={<BlogPage />} />
+              <Route path="/conseils/:slug" element={<BlogPostPage />} />
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/cgv" element={<CgvPage />} />
               <Route path="/mentions-legales" element={<LegalNoticePage />} />

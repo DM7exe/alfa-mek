@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award,
@@ -7,6 +7,7 @@ import {
   Clock,
   Flame,
   GraduationCap,
+  Loader2,
   Mail,
   MapPin,
   Phone,
@@ -24,6 +25,7 @@ import {
 } from '../data/services';
 import { PRODUCTS } from '../data/products';
 import { ProductCard } from '../components/ProductCard';
+import { fetchBlogPosts, formatBlogDate, type CmsBlogPostSummary } from '../data/blog';
 
 /* 1. MAINTENANCE PAGE */
 export const MaintenancePage: React.FC = () => {
@@ -360,6 +362,24 @@ export const FaqPage: React.FC = () => {
 export const BlogPage: React.FC = () => {
   const { lang } = useApp();
   const isAr = lang === 'ar';
+  const [posts, setPosts] = useState<CmsBlogPostSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    fetchBlogPosts()
+      .then((result) => {
+        if (alive) setPosts(result.posts);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const hasCmsPosts = posts.length > 0;
 
   return (
     <div className="bg-[#f9f9fb] py-10 min-h-screen">
@@ -371,30 +391,83 @@ export const BlogPage: React.FC = () => {
           </h1>
         </div>
 
-        <div className="space-y-6">
-          {BLOG_ARTICLES.map((art) => (
-            <article key={art.id} className="bg-white rounded-3xl border border-gray-100 shadow-soft p-6 sm:p-8 space-y-3">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="px-2.5 py-1 rounded-full bg-[#fff2ef] text-[#fe3106] font-bold">
-                  {art.tag}
-                </span>
-                <span className="text-gray-500">{art.date}</span>
-                <span className="text-gray-400">• {art.readTime}</span>
-              </div>
-              <h2 className="text-xl font-extrabold text-[#141617]">
-                {isAr ? art.titleAr : art.title}
-              </h2>
-              <p className="text-sm font-medium text-gray-700">
-                {isAr ? art.excerptAr : art.excerpt}
-              </p>
-              <div className="space-y-2 text-sm text-gray-600 pt-2 border-t border-gray-100">
-                {art.content.map((para, i) => (
-                  <p key={i}>{para}</p>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
+        {loading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-8 h-8 text-[#fe3106] animate-spin" />
+          </div>
+        ) : hasCmsPosts ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {posts.map((post) => (
+              <article
+                key={post.slug}
+                className="bg-white rounded-3xl border border-gray-100 shadow-soft overflow-hidden flex flex-col"
+              >
+                {post.cover && (
+                  <Link to={`/conseils/${post.slug}`} className="block">
+                    <img
+                      src={post.cover}
+                      alt={post.title}
+                      loading="lazy"
+                      className="w-full h-48 object-cover"
+                    />
+                  </Link>
+                )}
+                <div className="p-6 sm:p-7 space-y-3 flex-1 flex flex-col">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    {post.tag && (
+                      <span className="px-2.5 py-1 rounded-full bg-[#fff2ef] text-[#fe3106] font-bold">
+                        {post.tag}
+                      </span>
+                    )}
+                    {post.date && (
+                      <span className="text-gray-500">{formatBlogDate(post.date)}</span>
+                    )}
+                    {post.readTime && <span className="text-gray-400">• {post.readTime}</span>}
+                  </div>
+                  <h2 className="text-xl font-extrabold text-[#141617]">
+                    <Link to={`/conseils/${post.slug}`} className="hover:text-[#fe3106]">
+                      {post.title}
+                    </Link>
+                  </h2>
+                  {post.excerpt && (
+                    <p className="text-sm text-gray-600 leading-relaxed flex-1">{post.excerpt}</p>
+                  )}
+                  <Link
+                    to={`/conseils/${post.slug}`}
+                    className="inline-flex items-center text-sm font-bold text-[#fe3106] pt-2"
+                  >
+                    {isAr ? 'اقرأ المقال ←' : 'Lire l’article →'}
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {BLOG_ARTICLES.map((art) => (
+              <article key={art.id} className="bg-white rounded-3xl border border-gray-100 shadow-soft p-6 sm:p-8 space-y-3">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="px-2.5 py-1 rounded-full bg-[#fff2ef] text-[#fe3106] font-bold">
+                    {art.tag}
+                  </span>
+                  <span className="text-gray-500">{art.date}</span>
+                  <span className="text-gray-400">• {art.readTime}</span>
+                </div>
+                <h2 className="text-xl font-extrabold text-[#141617]">
+                  {isAr ? art.titleAr : art.title}
+                </h2>
+                <p className="text-sm font-medium text-gray-700">
+                  {isAr ? art.excerptAr : art.excerpt}
+                </p>
+                <div className="space-y-2 text-sm text-gray-600 pt-2 border-t border-gray-100">
+                  {art.content.map((para, i) => (
+                    <p key={i}>{para}</p>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
