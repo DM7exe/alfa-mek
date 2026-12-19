@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award,
@@ -11,9 +11,11 @@ import {
   Mail,
   MapPin,
   Phone,
+  Search,
   Send,
   Users,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SITE } from '../data/site';
@@ -364,6 +366,7 @@ export const BlogPage: React.FC = () => {
   const isAr = lang === 'ar';
   const [posts, setPosts] = useState<CmsBlogPostSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -379,16 +382,49 @@ export const BlogPage: React.FC = () => {
     };
   }, []);
 
+  const filteredPosts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return posts;
+    return posts.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.excerpt.toLowerCase().includes(q) ||
+        p.tag.toLowerCase().includes(q)
+    );
+  }, [posts, query]);
+
   const hasCmsPosts = posts.length > 0;
 
   return (
     <div className="bg-[#f9f9fb] py-10 min-h-screen">
       <div className="max-w-5xl mx-auto px-4 space-y-8">
-        <div className="bg-white rounded-3xl border border-gray-200 p-8">
-          <span className="text-xs font-extrabold uppercase text-[#fe3106]">Guides & Normes Maroc</span>
-          <h1 className="text-3xl font-extrabold text-[#141617] mt-1">
-            {isAr ? 'نصائح ومقالات السلامة من الحرائق' : 'Conseils Sécurité Incendie au Maroc'}
-          </h1>
+        <div className="bg-white rounded-3xl border border-gray-200 p-8 space-y-4">
+          <div>
+            <span className="text-xs font-extrabold uppercase text-[#fe3106]">Guides & Normes Maroc</span>
+            <h1 className="text-3xl font-extrabold text-[#141617] mt-1">
+              {isAr ? 'نصائح ومقالات السلامة من الحرائق' : 'Conseils Sécurité Incendie au Maroc'}
+            </h1>
+          </div>
+          {hasCmsPosts && (
+            <div className="relative max-w-md">
+              <Search className="w-4 h-4 text-gray-400 absolute top-1/2 -translate-y-1/2 start-3.5" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={isAr ? 'ابحث في المقالات...' : 'Rechercher un article...'}
+                className="w-full ps-10 pe-9 py-2.5 rounded-xl border border-gray-200 text-sm focus:border-[#fe3106] focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="absolute top-1/2 -translate-y-1/2 end-3 text-gray-400 hover:text-gray-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -396,8 +432,13 @@ export const BlogPage: React.FC = () => {
             <Loader2 className="w-8 h-8 text-[#fe3106] animate-spin" />
           </div>
         ) : hasCmsPosts ? (
+          filteredPosts.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-gray-100 p-12 text-center text-gray-600 font-semibold">
+              {isAr ? 'لا توجد مقالات مطابقة.' : 'Aucun article ne correspond à votre recherche.'}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {posts.map((post) => (
+            {filteredPosts.map((post) => (
               <article
                 key={post.slug}
                 className="bg-white rounded-3xl border border-gray-100 shadow-soft overflow-hidden flex flex-col"
@@ -442,6 +483,7 @@ export const BlogPage: React.FC = () => {
               </article>
             ))}
           </div>
+          )
         ) : (
           <div className="space-y-6">
             {BLOG_ARTICLES.map((art) => (

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Clock, Loader2, MessageCircle } from 'lucide-react';
 import { documentToReactComponents, type Options } from '@contentful/rich-text-react-renderer';
@@ -75,6 +75,25 @@ const richTextOptions: Options = {
       </a>
     ),
   },
+};
+
+const UtterancesComments: React.FC<{ slug: string }> = ({ slug }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const script = document.createElement('script');
+    script.src = 'https://utteranc.es/client.js';
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.setAttribute('repo', 'DM7exe/alfa-mek');
+    script.setAttribute('issue-term', `conseils/${slug}`);
+    script.setAttribute('theme', 'github-light');
+    ref.current.appendChild(script);
+    return () => {
+      if (ref.current) ref.current.innerHTML = '';
+    };
+  }, [slug]);
+  return <div ref={ref} />;
 };
 
 export const BlogPostPage: React.FC = () => {
@@ -191,6 +210,13 @@ export const BlogPostPage: React.FC = () => {
               </p>
             )}
           </div>
+        </div>
+
+        <div className="mt-6 bg-white rounded-3xl border border-gray-100 shadow-soft p-6 sm:p-8">
+          <h2 className="text-xl font-extrabold text-[#141617] mb-4">
+            {isAr ? 'التعليقات' : 'Commentaires'}
+          </h2>
+          <UtterancesComments slug={post.slug} />
         </div>
 
         <div className="mt-6 bg-[#0f2342] text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
