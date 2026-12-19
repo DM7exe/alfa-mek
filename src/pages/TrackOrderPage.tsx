@@ -54,9 +54,16 @@ export const TrackOrderPage: React.FC = () => {
 
   const [params] = useSearchParams();
   const [phone, setPhone] = useState(
-    () => params.get('phone') || readLastOrder()?.phone || ''
+    () => params.get('phone') || readLastOrder()?.phone || localStorage.getItem('alfamek_track_phone') || ''
   );
-  const [order, setOrder] = useState<TrackedOrder | null>(null);
+  const [order, setOrder] = useState<TrackedOrder | null>(() => {
+    try {
+      const raw = localStorage.getItem('alfamek_track_order');
+      return raw ? (JSON.parse(raw) as TrackedOrder) : null;
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -68,6 +75,11 @@ export const TrackOrderPage: React.FC = () => {
           : 'Entrez le téléphone utilisé pour la commande.'
       );
       return;
+    }
+    try {
+      localStorage.setItem('alfamek_track_phone', orderPhone);
+    } catch {
+      // ignore
     }
     setLoading(true);
     setError('');
@@ -85,6 +97,12 @@ export const TrackOrderPage: React.FC = () => {
         );
       } else {
         setOrder(data.order);
+        try {
+          localStorage.setItem('alfamek_track_phone', orderPhone);
+          localStorage.setItem('alfamek_track_order', JSON.stringify(data.order));
+        } catch {
+          // ignore
+        }
       }
     } catch {
       setError(
@@ -96,7 +114,7 @@ export const TrackOrderPage: React.FC = () => {
   };
 
   useEffect(() => {
-    const initialPhone = params.get('phone') || readLastOrder()?.phone;
+    const initialPhone = params.get('phone') || readLastOrder()?.phone || localStorage.getItem('alfamek_track_phone');
     if (initialPhone) {
       setPhone(initialPhone);
       void search(initialPhone);
