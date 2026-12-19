@@ -2,7 +2,7 @@ import { SITE } from './site';
 import type { OrderSnapshot } from './lastOrder';
 
 const money = (value: number): string =>
-  `${value.toLocaleString('fr-MA', { maximumFractionDigits: 2 })} MAD`;
+  `${value.toLocaleString('fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MAD`;
 
 const formatDate = (iso: string): string => {
   const date = new Date(iso);
@@ -71,24 +71,29 @@ export const downloadInvoicePdf = async (order: OrderSnapshot): Promise<void> =>
   doc.setFontSize(9.5);
   doc.setTextColor(55, 60, 65);
   if (order.company) {
-    doc.text(`Entreprise : ${order.company}`, margin, y);
-    y += 4.5;
+    const cl = doc.splitTextToSize(`Entreprise : ${order.company}`, 110);
+    doc.text(cl, margin, y);
+    y += 4.5 * cl.length;
   }
   if (order.ice) {
-    doc.text(`ICE : ${order.ice}`, margin, y);
-    y += 4.5;
+    const cl = doc.splitTextToSize(`ICE : ${order.ice}`, 110);
+    doc.text(cl, margin, y);
+    y += 4.5 * cl.length;
   }
   if (order.phone) {
-    doc.text(`Téléphone : ${order.phone}`, margin, y);
-    y += 4.5;
+    const cl = doc.splitTextToSize(`Téléphone : ${order.phone}`, 110);
+    doc.text(cl, margin, y);
+    y += 4.5 * cl.length;
   }
   if (order.email) {
-    doc.text(`E-mail : ${order.email}`, margin, y);
-    y += 4.5;
+    const cl = doc.splitTextToSize(`E-mail : ${order.email}`, 110);
+    doc.text(cl, margin, y);
+    y += 4.5 * cl.length;
   }
   if (order.address || order.city) {
     const addr = [order.address, order.city, order.postalCode].filter(Boolean).join(', ');
-    const lines = doc.splitTextToSize(`Adresse : ${addr}`, contentW);
+    // Limiter la largeur pour ne pas chevaucher l'encadré livraison (débute à x=132).
+    const lines = doc.splitTextToSize(`Adresse : ${addr}`, 110);
     doc.text(lines, margin, y);
     y += 4.5 * lines.length;
   }
