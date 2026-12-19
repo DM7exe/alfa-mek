@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { fileURLToPath } from 'node:url';
 import { PRODUCTS } from './src/data/products.ts';
 
 /** Static pages, with the weight we give them in the sitemap. */
@@ -65,5 +66,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), seoFiles(siteUrl)],
+    resolve: {
+      alias: {
+        // jsPDF importe canvg uniquement pour les SVG ; la facture n'en utilise pas.
+        canvg: fileURLToPath(new URL('./src/shims/canvg.ts', import.meta.url)),
+      },
+    },
   };
 });

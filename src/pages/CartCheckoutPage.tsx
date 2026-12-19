@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
+  Download,
   Mail,
   MessageCircle,
   Minus,
@@ -16,6 +17,7 @@ import { useApp } from '../context/AppContext';
 import { SITE, sendOrder, waLinkText } from '../data/site';
 import { MOROCCAN_CITIES } from '../data/products';
 import { deliveryFeeFor } from '../data/settings';
+import { downloadInvoicePdf } from '../data/invoicePdf';
 import { ProductVisual } from '../components/ProductVisual';
 import {
   clearLastOrder,
@@ -46,6 +48,7 @@ export const CartCheckoutPage: React.FC = () => {
   const [orderRef, setOrderRef] = useState<string | null>(savedOrder?.ref ?? null);
   const [orderOk, setOrderOk] = useState(savedOrder?.ok ?? false);
   const [sending, setSending] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [orderWa, setOrderWa] = useState('');
   const [orderedSnapshot, setOrderedSnapshot] = useState<OrderSnapshot | null>(savedOrder);
 
@@ -126,6 +129,10 @@ export const CartCheckoutPage: React.FC = () => {
       city,
       ice,
       phone,
+      company,
+      email,
+      address,
+      postalCode,
       createdAt: new Date().toISOString(),
       waLink: waLinkText(text),
     };
@@ -133,6 +140,18 @@ export const CartCheckoutPage: React.FC = () => {
     setOrderedSnapshot(snapshot);
     setOrderRef(ref);
     clearCart();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!orderedSnapshot || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await downloadInvoicePdf(orderedSnapshot);
+    } catch {
+      // le navigateur peut bloquer le téléchargement
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const startNewOrder = () => {
@@ -312,6 +331,21 @@ export const CartCheckoutPage: React.FC = () => {
                   {isAr ? 'إرسال الطلب فـ WhatsApp' : 'Envoyer sur WhatsApp'}
                 </a>
               )}
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                disabled={pdfBusy}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#141617] hover:bg-black disabled:opacity-60 text-white font-bold text-sm cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                {pdfBusy
+                  ? isAr
+                    ? 'جاري تحضير PDF...'
+                    : 'Préparation PDF...'
+                  : isAr
+                    ? 'تحميل الفاتورة PDF'
+                    : 'Télécharger la facture PDF'}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}

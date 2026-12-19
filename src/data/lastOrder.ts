@@ -18,6 +18,11 @@ export type OrderSnapshot = {
   city: string;
   ice: string;
   phone: string;
+  /** Champs ajoutés après la 1re version : optionnels pour les anciennes commandes. */
+  company?: string;
+  email?: string;
+  address?: string;
+  postalCode?: string;
   createdAt: string;
   /** Lien WhatsApp complet, pour le garder après un rafraîchissement. */
   waLink?: string;
