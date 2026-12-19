@@ -2,8 +2,12 @@
 // Orders are stored in D1 (env.DB) and emailed with RESEND_API_KEY.
 // The admin page needs the secret ADMIN_PASSWORD.
 
+import { PRODUCTS_META } from './products-meta.js';
+
 const ORDERS_EMAIL = 'medaminechhilif15@gmail.com';
 const FROM = 'ALFA MEK <onboarding@resend.dev>';
+const SITE_ORIGIN = 'https://alfa-mek-ohgzks.freebuff.site';
+const IMGEN_URL = 'https://imgen.jitbit.com/';
 
 const STATUSES = ['recue', 'confirmee', 'preparation', 'expediee', 'livree'];
 
@@ -232,6 +236,113 @@ const publicOrder = (row) => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
+
+const escHtml = (value) =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+// Aperçu de partage propre à chaque produit (/produit/:slug) : titre, prix et image OG.
+const serveProductPage = async (request, env, url) => {
+  const slug = decodeURIComponent(url.pathname.slice('/produit/'.length)).replace(/\/+$/, '');
+  const meta = PRODUCTS_META[slug];
+  if (!meta) return env.ASSETS.fetch(request);
+
+  const indexReq = new Request(new URL('/', url).toString(), request);
+  const assetRes = await env.ASSETS.fetch(indexReq);
+  if (!assetRes.ok) return assetRes;
+  const html = await assetRes.text();
+
+  let price = meta.priceTTC;
+  if (env.DB) {
+    try {
+      await ensureSchema(env);
+      const row = await env.DB.prepare(
+        'SELECT price_ht FROM product_overrides WHERE slug = ?'
+      )
+        .bind(slug)
+        .first();
+      if (row && typeof row.price_ht === 'number') {
+        price = Math.round(row.price_ht * 1.2 * 100) / 100;
+      }
+    } catch {
+      // prix de base du catalogue
+    }
+  }
+  const priceText = `${price.toLocaleString('fr-MA')} MAD TTC`;
+  const pageUrl = `${SITE_ORIGIN}/produit/${slug}`;
+  const title = `${meta.name} — ${priceText} | ALFA MEK`;
+  const desc = `${meta.name} : ${meta.desc} Livraison partout au Maroc. Devis gratuit sur WhatsApp.`;
+  const ogImage = `${IMGEN_URL}?bg=${encodeURIComponent(
+    `${SITE_ORIGIN}/og-bg.png`
+  )}&logo=${encodeURIComponent(
+    `${SITE_ORIGIN}/alfa-mek-logo-og.png`
+  )}&txt=${encodeURIComponent(`${meta.name} — ${priceText}`)}`;
+
+  const replaceMeta = (pattern, replacement) => {
+    patched = patched.replace(pattern, replacement);
+  };
+  let patched = html;
+  replaceMeta(/<title>[\s\S]*?<\/title>/, `<title>${escHtml(title)}</title>`);
+  replaceMeta(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
+    `<meta name="description" content="${escHtml(desc)}" />`
+  );
+  replaceMeta(
+    /<link rel="canonical" href="[^"]*" \/>/,
+    `<link rel="canonical" href="${pageUrl}" />`
+  );
+  replaceMeta(
+    /<meta property="og:title" content="[^"]*" \/>/,
+    `<meta property="og:title" content="${escHtml(title)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:description" content="[^"]*" \/>/,
+    `<meta property="og:description" content="${escHtml(desc)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:url" content="[^"]*" \/>/,
+    `<meta property="og:url" content="${pageUrl}" />`
+  );
+  replaceMeta(
+    /<meta property="og:image" content="[^"]*" \/>/,
+    `<meta property="og:image" content="${escHtml(ogImage)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:image:alt" content="[^"]*" \/>/,
+    `<meta property="og:image:alt" content="${escHtml(`${meta.name} — ALFA MEK`)}" />`
+  );
+  replaceMeta(
+    /<meta property="og:image:width" content="[^"]*" \/>/,
+    `<meta property="og:image:width" content="1000" />`
+  );
+  replaceMeta(
+    /<meta property="og:image:height" content="[^"]*" \/>/,
+    `<meta property="og:image:height" content="500" />`
+  );
+  replaceMeta(
+    /<meta name="twitter:title" content="[^"]*" \/>/,
+    `<meta name="twitter:title" content="${escHtml(title)}" />`
+  );
+  replaceMeta(
+    /<meta name="twitter:description" content="[^"]*" \/>/,
+    `<meta name="twitter:description" content="${escHtml(desc)}" />`
+  );
+  replaceMeta(
+    /<meta name="twitter:image" content="[^"]*" \/>/,
+    `<meta name="twitter:image" content="${escHtml(ogImage)}" />`
+  );
+
+  return new Response(patched, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'public, max-age=300',
+    },
+  });
+};
 
 export default {
   async fetch(request, env) {
@@ -556,6 +667,10 @@ export default {
       await ensureSchema(env);
       await env.DB.prepare('DELETE FROM orders WHERE ref = ?').bind(ref).run();
       return json({ ok: true, ref });
+    }
+
+    if (request.method === 'GET' && url.pathname.startsWith('/produit/')) {
+      return serveProductPage(request, env, url);
     }
 
     return env.ASSETS.fetch(request);
