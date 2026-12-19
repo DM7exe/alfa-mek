@@ -478,6 +478,8 @@ export const ContactPage: React.FC = () => {
   const { lang } = useApp();
   const isAr = lang === 'ar';
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(false);
 
   return (
     <div className="bg-[#f9f9fb] py-10 min-h-screen">
@@ -527,9 +529,37 @@ export const ContactPage: React.FC = () => {
             </div>
           ) : (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                setSent(true);
+                const fd = new FormData(e.currentTarget);
+                setSending(true);
+                setError(false);
+                try {
+                  const res = await fetch(`https://formsubmit.co/ajax/${SITE.email}`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', accept: 'application/json' },
+                    body: JSON.stringify({
+                      _subject: `Message de contact — ${fd.get('name')}`,
+                      _template: 'table',
+                      _captcha: 'false',
+                      _replyto: fd.get('email'),
+                      Nom: fd.get('name'),
+                      Telephone: fd.get('phone'),
+                      Email: fd.get('email'),
+                      Message: fd.get('message'),
+                    }),
+                  });
+                  const body = (await res.json().catch(() => null)) as { success?: unknown } | null;
+                  if (res.ok && String(body?.success) === 'true') {
+                    setSent(true);
+                  } else {
+                    setError(true);
+                  }
+                } catch {
+                  setError(true);
+                } finally {
+                  setSending(false);
+                }
               }}
               className="space-y-4"
             >
@@ -539,6 +569,7 @@ export const ContactPage: React.FC = () => {
                   <label className="block text-xs font-bold text-gray-700 mb-1">Nom *</label>
                   <input
                     required
+                    name="name"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm"
                   />
                 </div>
@@ -547,6 +578,7 @@ export const ContactPage: React.FC = () => {
                   <input
                     required
                     type="tel"
+                    name="phone"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm"
                   />
                 </div>
@@ -556,6 +588,7 @@ export const ContactPage: React.FC = () => {
                 <input
                   required
                   type="email"
+                  name="email"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm"
                 />
               </div>
@@ -564,15 +597,22 @@ export const ContactPage: React.FC = () => {
                 <textarea
                   required
                   rows={4}
+                  name="message"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm"
                 />
               </div>
+              {error && (
+                <p className="text-sm text-red-600 font-semibold">
+                  L’envoi a échoué. Réessayez ou écrivez-nous sur WhatsApp.
+                </p>
+              )}
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#fe3106] hover:bg-[#e02401] text-white font-bold text-sm cursor-pointer"
+                disabled={sending}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#fe3106] hover:bg-[#e02401] disabled:opacity-60 text-white font-bold text-sm cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>Valider</span>
+                <span>{sending ? 'Envoi...' : 'Valider'}</span>
               </button>
             </form>
           )}
