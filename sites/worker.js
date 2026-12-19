@@ -498,8 +498,43 @@ const serveArticlePage = async (request, env, url) => {
   });
 };
 
+// --- Sentry error reporting (worker side) ---
+const SENTRY_KEY = 'd2d6d43ebdb323ce75402dcef59871f5';
+const SENTRY_HOST = 'o451263076734721.ingest.de.sentry.io';
+const SENTRY_PROJECT = '4512630767353936';
+
+const reportToSentry = (error, request) => {
+  try {
+    const url = request ? new URL(request.url) : null;
+    const event = {
+      event_id: (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2)).slice(0, 32),
+      timestamp: new Date().toISOString(),
+      platform: 'javascript',
+      level: 'error',
+      logger: 'worker',
+      exception: {
+        values: [
+          {
+            type: error && error.name ? error.name : 'Error',
+            value: error && error.message ? String(error.message) : String(error),
+          },
+        ],
+      },
+      request: url ? { url: url.href, method: request.method } : undefined,
+      tags: { runtime: 'cloudflare-worker' },
+    };
+    const endpoint = 'https://' + SENTRY_HOST + '/api/' + SENTRY_PROJECT + '/store/?sentry_key=' + SENTRY_KEY + '&sentry_version=7';
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(event),
+    }).catch(() => {});
+  } catch {
+  }
+};
 export default {
   async fetch(request, env) {
+    try {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/order') {
@@ -861,5 +896,9 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+    } catch (err) {
+      reportToSentry(err, request);
+      return json({ ok: false, error: 'internal' }, 500);
+    }
   },
 };
